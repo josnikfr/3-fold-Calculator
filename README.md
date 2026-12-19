@@ -4,13 +4,13 @@ A web calculator and vector visualizer for working with positive (`+`), omegativ
 
 ## Live Demo
 Open the calculator in your browser:
-`https://<josnikfr>.github.io/<3-fold-Calculator>/`
+`https://josnikfr.github.io/3-fold-Calculator/`
 
 ## Features & Notation
 - **Number types:** Positive (`+`), omegative (`ω` or `w`), and pleccative (`ı` or `|`), spaced 120° apart in the plane.
   ### +1 w1 |1 = 0
 - **Additive inverse:** Use an apostrophe to mark an additive inverse.
-  x + 'x = 0
+  ### x + 'x = 0
 - **Operations:** `+`, `-`, `×` (`*`), `÷` (`/`), `(...)`, `x^n`, `n_√x` and `log_n`.
 - **Vector graph:** Pan by dragging, zoom with the scroll wheel or zoom buttons, reset with **Fit**, chain component vectors with **Tip-to-tail**, and view axis guide markers every 5 units.
 - **Info panel:** Click **i info** at the top for background notes on the three-axis number system.
