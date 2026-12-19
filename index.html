@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pleccative Number Calculator</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      --bg: #f5f5f5; --panel: #fff; --text: #202124; --muted: #666; --border: #ddd;
+      --grid: #e4e2ed; --accent: #7357d8; --result-vector: #fff;
+      --axis-plus: #dc3545; --axis-omega: #2563eb; --axis-iota: #9aa814;
+      --guide-dot: rgba(255, 255, 255, 0.72);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151515; --panel: #222; --text: #eee; --muted: #aaa; --border: #444;
+        --grid: #383443; --accent: #ad98ff;
+        --axis-plus: #ff6b7a; --axis-omega: #60a5fa; --axis-iota: #d4e038;
+        --guide-dot: rgba(255, 255, 255, 0.68);
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px 16px; color: var(--text); background: var(--bg); min-height: 100dvh; }
+    .app-shell { width: min(1440px, 100%); margin: auto; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    h1 { margin: 0 0 4px; font-size: clamp(1.5rem, 2.4vw, 2rem); }
+    .intro, .result-label, .tip-toggle { color: var(--muted); }
+    .intro { margin: 0; }
+    .info-btn {
+      display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border);
+      border-radius: 999px; padding: 8px 14px; color: var(--text); background: var(--panel);
+      font: 600 .92rem/1 inherit; cursor: pointer; white-space: nowrap;
+    }
+    .info-popover {
+      display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; padding: 14px 16px;
+      border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+      color: var(--muted); font-size: .92rem;
+    }
+    .info-popover p { margin: 0; }
+    .info-popover[hidden] { display: none; }
+    .workspace {
+      display: grid; grid-template-columns: minmax(340px, 560px) minmax(320px, 1fr);
+      gap: 20px; align-items: stretch;
+    }
+    .panel, .graph-wrap {
+      border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 8px 28px #00000010;
+    }
+    .panel { padding: 20px; background: var(--panel); }
+    label { display: block; margin-bottom: 8px; font-weight: 650; }
+    .input-row { display: flex; gap: 8px; }
+    input {
+      min-width: 0; flex: 1; padding: 12px 14px; border: 1px solid var(--border);
+      border-radius: 10px; color: var(--text); background: var(--bg); font: inherit;
+    }
+    button {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+      color: var(--text); background: var(--panel); font: inherit; cursor: pointer;
+    }
+    button:hover, .info-btn:hover { border-color: var(--accent); }
+    button:focus-visible, .info-btn:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    button.primary { border-color: var(--accent); color: #fff; background: var(--accent); font-weight: 650; }
+    .keys, .zoom-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    .keys { margin-top: 12px; align-items: center; }
+    .key-group { display: inline-flex; flex-wrap: wrap; gap: 6px; padding-right: 6px; border-right: 1px solid var(--border); }
+    .key-group:last-child { padding-right: 0; border-right: 0; }
+    .keys button { min-width: 48px; }
+    .keys button.sign-key {
+      border-color: var(--accent); color: var(--accent); font-weight: 750;
+      background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+    }
+    .keys button.sign-key:hover { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); }
+    .result {
+      margin-top: 18px; padding: 16px; border-radius: 12px;
+      background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+    }
+    .result-label { font-size: .9rem; }
+    #answer { font-size: 1.8rem; font-weight: 700; overflow-wrap: anywhere; }
+    .graph-wrap {
+      display: flex; flex-direction: column; overflow: hidden;
+      background: var(--bg); min-height: 360px;
+    }
+    .graph-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--panel);
+    }
+    .graph-toolbar strong { font-size: .92rem; }
+    .toolbar-options { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
+    .tip-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: .9rem; font-weight: 400; white-space: nowrap; }
+    .tip-toggle input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
+    .zoom-controls button { min-width: 42px; padding: 6px 10px; }
+    #graph { display: block; width: 100%; flex: 1; min-height: 320px; touch-action: none; cursor: grab; }
+    #graph.dragging { cursor: grabbing; }
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+      #graph { height: 360px; flex: none; }
+    }
+    @media (max-width: 560px) {
+      .graph-toolbar { align-items: flex-start; flex-direction: column; }
+      .toolbar-options { justify-content: flex-start; }
+    }
+    @media (max-width: 480px) {
+      body { padding: 18px 12px; }
+      .panel { padding: 16px; }
+      .input-row { flex-direction: column; }
+      #graph { height: 300px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="top-bar">
+    <div>
+      <h1>Pleccative Number Calculator</h1>
+      <p class="intro">Calculate with positive, omegative (ω), and pleccative (ı) numbers.</p>
+    </div>
+    <button type="button" class="info-btn" id="info-toggle" aria-expanded="false" aria-controls="info-popover" title="Info">
+      <span>i</span><span>info</span>
+    </button>
+  </header>
+
+  <aside class="info-popover" id="info-popover" hidden>
+    <p>+1 w1 |1 = 0. This is the base of thought behind pleccative numbers. The question is: 'Instead of two types of numbers composing the entire number system, why shouldn't there be three?'</p>
+    <p>There are three types of numbers: positive (+), omegative (w) and pleccative (|). Each number's axis is spaced 120º apart in the plane and all of them interact in interesting ways.</p>
+    <p>In the system the calculator uses, an apostrophe marks an additive inverse (x + 'x = 0).</p>
+  </aside>
+
+  <main class="workspace">
+    <section class="panel" aria-label="Calculator">
+      <label for="formula">Enter a formula</label>
+      <div class="input-row">
+        <input id="formula" value="ı4 + 2" autocomplete="off" spellcheck="false" placeholder="For example: ı4 + 2">
+        <button class="primary" id="calculate">Calculate</button>
+      </div>
+
+      <div class="keys" aria-label="Insert symbols">
+        <div class="key-group" role="group" aria-label="Number signs">
+          <button class="sign-key" data-insert="ω" title="Omegative (w)">ω</button>
+          <button class="sign-key" data-insert="ı" title="Pleccative (|)">ı</button>
+          <button class="sign-key" data-insert="'" title="Additive inverse">′</button>
+        </div>
+        <div class="key-group" role="group" aria-label="Addition and subtraction">
+          <button data-insert="+">+</button>
+          <button data-insert=" − ">−</button>
+        </div>
+        <div class="key-group" role="group" aria-label="Multiplication and division">
+          <button data-insert=" × ">×</button>
+          <button data-insert=" ÷ ">÷</button>
+        </div>
+        <div class="key-group" role="group" aria-label="Parentheses">
+          <button data-insert="(">(</button>
+          <button data-insert=")">)</button>
+        </div>
+        <div class="key-group" role="group" aria-label="Powers, roots, and logarithms">
+          <button data-insert="^">xⁿ</button>
+          <button data-insert="_√" title="Nth root: n_√x">n√</button>
+          <button data-insert="log_" title="Logarithm of x, base n (log_n)">logₙ</button>
+        </div>
+        <div class="key-group" role="group" aria-label="Editing">
+          <button data-insert="⌫" title="Backspace">⌫</button>
+          <button data-insert="clear">Clear</button>
+        </div>
+      </div>
+
+      <div class="result" aria-live="polite">
+        <div class="result-label">Result</div>
+        <div id="answer">2ı4</div>
+      </div>
+    </section>
+
+    <section class="graph-wrap" aria-label="Vector graph">
+      <div class="graph-toolbar">
+        <strong>Integer hex grid · vector view</strong>
+        <div class="toolbar-options">
+          <label class="tip-toggle" for="tip-to-tail">
+            <input type="checkbox" id="tip-to-tail"> Tip-to-tail
+          </label>
+          <div class="zoom-controls" aria-label="Graph zoom controls">
+            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-fit" title="Fit operands and result">Fit</button>
+          </div>
+        </div>
+      </div>
+      <canvas id="graph" role="img" aria-label="Integer hex grid showing operand vectors and their result"></canvas>
+    </section>
+  </main>
+</div>
+
+<script>
+  const gcd = (a, b) => {
+    a = a < 0n ? -a : a; b = b < 0n ? -b : b;
+    while (b) [a, b] = [b, a % b];
+    return a || 1n;
+  };
+
+  class Q {
+    constructor(n, d = 1n) {
+      n = BigInt(n); d = BigInt(d);
+      if (d === 0n) throw Error("Division by zero.");
+      if (d < 0n) { n = -n; d = -d; }
+      const g = gcd(n, d);
+      this.n = n / g; this.d = d / g;
+    }
+    add(q) { return new Q(this.n * q.d + q.n * this.d, this.d * q.d); }
+    neg() { return new Q(-this.n, this.d); }
+    sub(q) { return this.add(q.neg()); }
+    mul(q) { return new Q(this.n * q.n, this.d * q.d); }
+    div(q) {
+      if (q.n === 0n) throw Error("Division by zero.");
+      return new Q(this.n * q.d, this.d * q.n);
+    }
+    isZero() { return this.n === 0n; }
+    toNumber() { return Number(this.n) / Number(this.d); }
+  }
+
+  const q = n => new Q(BigInt(n));
+  const zero = () => q(0);
+  const one = () => q(1);
+
+  function approximateQ(value) {
+    if (!Number.isFinite(value)) throw Error("The result is not finite.");
+    const scale = 1_000_000_000_000n;
+    return new Q(BigInt(Math.round(value * Number(scale))), scale);
+  }
+
+  class C {
+    constructor(re, im = 0) { this.re = re; this.im = im; }
+    add(z) { return new C(this.re + z.re, this.im + z.im); }
+    sub(z) { return new C(this.re - z.re, this.im - z.im); }
+    mul(z) { return new C(this.re * z.re - this.im * z.im, this.re * z.im + this.im * z.re); }
+    div(z) {
+      const d = z.re * z.re + z.im * z.im;
+      if (d === 0) throw Error("Division by zero.");
+      return new C((this.re * z.re + this.im * z.im) / d, (this.im * z.re - this.re * z.im) / d);
+    }
+    exp() {
+      const scale = Math.exp(this.re);
+      return new C(scale * Math.cos(this.im), scale * Math.sin(this.im));
+    }
+    log() {
+      if (this.re === 0 && this.im === 0) throw Error("The logarithm of zero is undefined.");
+      return new C(Math.log(Math.hypot(this.re, this.im)), Math.atan2(this.im, this.re));
+    }
+    pow(z) { return z.mul(this.log()).exp(); }
+  }
+
+  class Z {
+    constructor(a = zero(), b = zero(), approximate = false) {
+      this.a = a; this.b = b; this.approximate = approximate;
+    }
+    add(z) { return new Z(this.a.add(z.a), this.b.add(z.b), this.approximate || z.approximate); }
+    neg() { return new Z(this.a.neg(), this.b.neg(), this.approximate); }
+    sub(z) { return this.add(z.neg()); }
+    mul(z) {
+      return new Z(
+        this.a.mul(z.a).sub(this.b.mul(z.b)),
+        this.a.mul(z.b).add(this.b.mul(z.a)).sub(this.b.mul(z.b)),
+        this.approximate || z.approximate
+      );
+    }
+    div(z) {
+      const norm = z.a.mul(z.a).sub(z.a.mul(z.b)).add(z.b.mul(z.b));
+      if (norm.isZero()) throw Error("Division by zero.");
+      const c = this.a.mul(z.a).add(this.b.mul(z.b)).sub(this.a.mul(z.b));
+      const d = this.b.mul(z.a).sub(this.a.mul(z.b));
+      return new Z(c.div(norm), d.div(norm), this.approximate || z.approximate);
+    }
+    toComplex() {
+      const a = this.a.toNumber(), b = this.b.toNumber();
+      return new C(a - b / 2, b * Math.sqrt(3) / 2);
+    }
+    static fromComplex(z) {
+      const b = 2 * z.im / Math.sqrt(3);
+      return new Z(approximateQ(z.re + b / 2), approximateQ(b), true);
+    }
+    pow(exponent) {
+      if (!Number.isFinite(exponent)) throw Error("The exponent must be finite.");
+      if (Number.isInteger(exponent)) {
+        if (Math.abs(exponent) > 1000) throw Error("Integer exponents must be between −1000 and 1000.");
+        if (exponent < 0) return new Z(one()).div(this.pow(-exponent));
+        let out = new Z(one()), base = this, k = exponent;
+        while (k) {
+          if (k % 2) out = out.mul(base);
+          base = base.mul(base);
+          k = Math.floor(k / 2);
+        }
+        return out;
+      }
+      if (this.a.isZero() && this.b.isZero()) {
+        if (exponent > 0) return new Z(zero(), zero(), true);
+        throw Error("Zero cannot be raised to this exponent.");
+      }
+      return Z.fromComplex(this.toComplex().pow(new C(exponent, 0)));
+    }
+    powBy(exponent) {
+      if (exponent.a.isZero() && exponent.b.isZero()) return new Z(one());
+      if (exponent.b.isZero() && exponent.a.d === 1n) {
+        const n = Number(exponent.a.n);
+        if (Number.isSafeInteger(n)) return this.pow(n);
+      }
+      if (this.a.isZero() && this.b.isZero()) {
+        if (exponent.b.isZero() && exponent.a.n > 0n) return new Z(zero(), zero(), true);
+        throw Error("Zero cannot be raised to this exponent.");
+      }
+      return Z.fromComplex(this.toComplex().log().mul(exponent.toComplex()).exp());
+    }
+    logarithmBase(baseZ) {
+      const den = baseZ.toComplex().log();
+      if (den.re === 0 && den.im === 0) throw Error("Logarithm base cannot be 1.");
+      return Z.fromComplex(this.toComplex().log().div(den));
+    }
+    toString() {
+      const omegaForm = formatBasis(this.a, this.b, "ω");
+      if (this.approximate) {
+        const c = this.toComplex();
+        return formatBasis(approximateQ(c.re + c.im / Math.sqrt(3)), approximateQ(2 * c.im / Math.sqrt(3)), "ω");
+      }
+      return chooseShorterForm(formatBasis(this.a.sub(this.b), this.b.neg(), "ı"), omegaForm);
+    }
+  }
+
+  const formatCoefficient = v => {
+    const neg = v.n < 0n, abs = neg ? v.neg() : v;
+    return `${neg ? "'" : ""}${abs.n}${abs.d === 1n ? "" : `/${abs.d}`}`;
+  };
+
+  function formatBasis(first, second, secondSymbol) {
+    const terms = [];
+    if (!first.isZero()) {
+      const c = formatCoefficient(first);
+      terms.push(first.n < 0n ? `+'${c.slice(1)}` : `+${c}`);
+    }
+    if (!second.isZero()) terms.push(`${secondSymbol}${formatCoefficient(second)}`);
+    if (!terms.length) return "0";
+    const out = terms.join("");
+    return out.startsWith("+") ? out.slice(1) : out;
+  }
+
+  const formMagnitudeScore = form => (form.match(/'?\d+(?:\/\d+)?/g) || []).reduce((sum, s) => {
+    const [n, d = "1"] = s.replace("'", "").split("/");
+    return sum + Number(n) / Number(d);
+  }, 0);
+
+  function chooseShorterForm(a, b) {
+    const sa = formMagnitudeScore(a), sb = formMagnitudeScore(b);
+    if (sa !== sb) return sa < sb ? a : b;
+    return a.length <= b.length ? a : b;
+  }
+
+  const OMEGA = new Z(zero(), one()), IOTA = new Z(q(-1), q(-1)), E = Z.fromComplex(new C(Math.E, 0));
+
+  function tokenize(text) {
+    text = text.replaceAll("|", "ı").replaceAll("w", "ω").replaceAll("*", "×").replaceAll("/", "÷").replaceAll("−", "-");
+    const tokens = text.match(/(?:\d+(?:\.\d*)?|\.\d+)|log_|_√|[a-zA-Z]+|[+\-×÷^()ωı'√_]/g) || [];
+    if (tokens.join("") !== text.replace(/\s/g, "")) throw Error("I couldn't read part of that formula.");
+    return tokens;
+  }
+
+  function parse(text) {
+    const tokens = tokenize(text);
+    let i = 0;
+    const peek = () => tokens[i], take = () => tokens[i++];
+    const isNum = t => t && /^(?:\d|\.)/.test(t);
+    const readNumber = t => {
+      const [w = "0", f = ""] = t.split(".");
+      return new Z(new Q(BigInt((w + f) || "0"), 10n ** BigInt(f.length)));
+    };
+    const readGroupedOrUnary = err => {
+      if (peek() === "(") {
+        take();
+        const x = expression();
+        if (take() !== ")") throw Error(err);
+        return x;
+      }
+      return unary();
+    };
+
+    function expression() {
+      let x = product();
+      while (peek() === "+" || peek() === "-") x = { type: "bin", op: take(), x, y: product() };
+      return x;
+    }
+
+    function product() {
+      let x = unary();
+      while (["×", "÷"].includes(peek()) || (peek() && (isNum(peek()) || ["(", "ω", "ı", "'", "√", "_√", "log_"].includes(peek())))) {
+        if (peek() === "_√" && x.type === "num" && x.value.b.isZero() && x.value.a.d === 1n && !x.value.a.isZero()) {
+          take();
+          x = { type: "pow", x: unary(), y: { type: "num", value: new Z(new Q(1n, x.value.a.n)) } };
+        } else {
+          x = { type: "bin", op: ["×", "÷"].includes(peek()) ? take() : "×", x, y: unary() };
+        }
+      }
+      return x;
+    }
+
+    function unary() {
+      if (["+", "-", "'"].includes(peek())) return { type: "unary", op: take(), x: unary() };
+      return power();
+    }
+
+    function power() {
+      let x = atom();
+      if (peek() === "^") { take(); x = { type: "pow", x, y: unary() }; }
+      return x;
+    }
+
+    function readLogBase() {
+      if (!peek() || peek() === "(") return { type: "num", value: E };
+      if (isNum(peek())) return { type: "num", value: readNumber(take()) };
+      if (peek() === "ω" || peek() === "ı") return atom();
+      throw Error("Invalid logarithm base after log_.");
+    }
+
+    function atom() {
+      const token = take();
+      if (!token) throw Error("Enter a formula first.");
+      if (token === "(") {
+        const x = expression();
+        if (take() !== ")") throw Error("Missing closing parenthesis.");
+        return x;
+      }
+      if (token === "√" || token === "_√") {
+        return { type: "pow", x: readGroupedOrUnary("Missing closing parenthesis after square root."), y: { type: "num", value: new Z(new Q(1n, 2n)) } };
+      }
+      if (token === "log_") {
+        return { type: "logbase", base: readLogBase(), x: readGroupedOrUnary("Missing closing parenthesis after logarithm.") };
+      }
+      if (isNum(token)) return { type: "num", value: readNumber(token) };
+      if (token === "ω" || token === "ı") {
+        const signValue = token === "ω" ? OMEGA : IOTA;
+        if (peek() === "'") {
+          take();
+          const numToken = take();
+          if (!isNum(numToken)) throw Error("Use an apostrophe before a numeric magnitude, such as ω'2.");
+          return { type: "num", value: signValue.mul(readNumber(numToken)).neg() };
+        }
+        const mag = isNum(peek()) ? readNumber(take()) : new Z(one());
+        return { type: "num", value: signValue.mul(mag) };
+      }
+      throw Error(`Unexpected symbol: ${token}`);
+    }
+
+    const tree = expression();
+    if (i !== tokens.length) throw Error(`Unexpected symbol: ${tokens[i]}`);
+    return tree;
+  }
+
+  function evaluate(node) {
+    if (node.type === "num") return node.value;
+    if (node.type === "unary") {
+      const v = evaluate(node.x);
+      return (node.op === "-" || node.op === "'") ? v.neg() : v;
+    }
+    if (node.type === "logbase") return evaluate(node.x).logarithmBase(evaluate(node.base));
+    if (node.type === "pow") return evaluate(node.x).powBy(evaluate(node.y));
+    const x = evaluate(node.x), y = evaluate(node.y);
+    return node.op === "+" ? x.add(y) : node.op === "-" ? x.sub(y) : node.op === "×" ? x.mul(y) : x.div(y);
+  }
+
+  const input = document.querySelector("#formula"), answer = document.querySelector("#answer");
+  const canvas = document.querySelector("#graph"), tipToggle = document.querySelector("#tip-to-tail");
+  const infoToggle = document.querySelector("#info-toggle"), infoPopover = document.querySelector("#info-popover");
+  const ctx = canvas.getContext("2d");
+
+  const SQRT3_OVER_2 = Math.sqrt(3) / 2;
+  const AXIS_DIRS = { plus: { dx: 1, dy: 0 }, omega: { dx: -0.5, dy: SQRT3_OVER_2 }, iota: { dx: -0.5, dy: -SQRT3_OVER_2 } };
+
+  let zoom = 1, panX = 0, panY = 0, tipToTail = false;
+  let graphState = { value: new Z(), operands: [], op: null };
+
+  infoToggle.addEventListener("click", () => {
+    const expanded = infoToggle.getAttribute("aria-expanded") === "true";
+    infoToggle.setAttribute("aria-expanded", String(!expanded));
+    infoPopover.hidden = expanded;
+    drawGraph();
+  });
+
+  const pointOf = v => { const c = v.toComplex(); return { x: c.re, y: c.im }; };
+  const trimNum = n => { const r = Math.round(n * 1000) / 1000; return Number.isInteger(r) ? String(r) : String(r); };
+
+  function axisComponentsOf(value, colors) {
+    const p = pointOf(value), eps = 1e-9;
+    const w0 = Math.max(0, p.y / SQRT3_OVER_2), i0 = Math.max(0, -p.y / SQRT3_OVER_2);
+    const remX = p.x + 0.5 * (w0 + i0);
+    let plusMag = 0, omegaMag = w0, iotaMag = i0;
+    if (remX >= 0) plusMag = remX;
+    else { omegaMag += -remX; iotaMag += -remX; }
+
+    return [
+      plusMag > eps && { dx: AXIS_DIRS.plus.dx * plusMag, dy: AXIS_DIRS.plus.dy * plusMag, color: colors.plus, label: `+${trimNum(plusMag)}` },
+      omegaMag > eps && { dx: AXIS_DIRS.omega.dx * omegaMag, dy: AXIS_DIRS.omega.dy * omegaMag, color: colors.omega, label: `ω${trimNum(omegaMag)}` },
+      iotaMag > eps && { dx: AXIS_DIRS.iota.dx * iotaMag, dy: AXIS_DIRS.iota.dy * iotaMag, color: colors.iota, label: `ı${trimNum(iotaMag)}` }
+    ].filter(Boolean);
+  }
+
+  const collectGraphInfo = node => (node.type === "bin" && ["+", "-", "×", "÷"].includes(node.op))
+    ? { value: evaluate(node), operands: [evaluate(node.x), evaluate(node.y)], op: node.op }
+    : { value: evaluate(node), operands: [], op: null };
+
+  function drawArrow(context, from, to, color, width = 2.5) {
+    const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy);
+    if (len < 0.5) return;
+    const head = Math.min(11, Math.max(6.5, len * 0.16)), spread = Math.PI / 6.5, angle = Math.atan2(dy, dx);
+    const pull = Math.min(head * 0.75, len * 0.5);
+
+    context.save();
+    context.strokeStyle = context.fillStyle = color;
+    context.lineWidth = width; context.lineCap = context.lineJoin = "round"; context.setLineDash([]);
+    context.beginPath(); context.moveTo(from.x, from.y); context.lineTo(to.x - pull * Math.cos(angle), to.y - pull * Math.sin(angle)); context.stroke();
+    context.beginPath();
+    context.moveTo(to.x, to.y);
+    context.lineTo(to.x - head * Math.cos(angle - spread), to.y - head * Math.sin(angle - spread));
+    context.lineTo(to.x - head * Math.cos(angle + spread), to.y - head * Math.sin(angle + spread));
+    context.closePath(); context.fill(); context.stroke();
+    context.restore();
+  }
+
+  function placeLabelsWithoutOverlap(context, candidates, canvasWidth, canvasHeight) {
+    const boxes = [];
+    const dirs = [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+
+    for (const item of candidates) {
+      const vx = item.to.x - item.from.x, vy = item.to.y - item.from.y, len = Math.hypot(vx, vy) || 1;
+      const ux = vx / len, uy = vy / len;
+      let nx = -uy, ny = ux;
+      if (ny > 0.25) { nx = -nx; ny = -ny; }
+
+      context.save();
+      context.font = item.font;
+      const halfW = context.measureText(item.text).width / 2 + 6;
+      const halfH = (item.fontSize || 12) / 2 + 4;
+      const baseDist = 18 + (item.extraOffset || 0);
+
+      let chosen = { x: item.to.x + nx * baseDist + ux * 6, y: item.to.y + ny * baseDist + uy * 6 };
+      for (let ring = 0; ring < 8; ring++) {
+        const dist = baseDist + ring * 14;
+        for (const [dx, dy] of [[nx, ny], [-nx, -ny], [ux, uy], [-ux, -uy], ...dirs.slice(1)]) {
+          const cx = Math.max(halfW + 4, Math.min(canvasWidth - halfW - 4, item.to.x + dx * dist + ux * 6));
+          const cy = Math.max(halfH + 4, Math.min(canvasHeight - halfH - 4, item.to.y + dy * dist + uy * 6));
+          const box = { left: cx - halfW, right: cx + halfW, top: cy - halfH, bottom: cy + halfH };
+          if (!boxes.some(b => !(box.right < b.left || box.left > b.right || box.bottom < b.top || box.top > b.bottom))) {
+            chosen = { x: cx, y: cy };
+            boxes.push(box);
+            ring = 99;
+            break;
+          }
+        }
+      }
+      if (!boxes.some(b => Math.abs(b.left + halfW - chosen.x) < 0.01 && Math.abs(b.top + halfH - chosen.y) < 0.01)) {
+        boxes.push({ left: chosen.x - halfW, right: chosen.x + halfW, top: chosen.y - halfH, bottom: chosen.y + halfH });
+      }
+      context.fillStyle = item.color; context.textAlign = "center"; context.textBaseline = "middle";
+      context.fillText(item.text, chosen.x, chosen.y);
+      context.restore();
+    }
+  }
+
+  function drawGrid(width, height, origin, scale, gridColor) {
+    let step = 1, spacing = scale;
+    while (spacing < 24) { step *= 2; spacing = scale * step; }
+    while (spacing > 100) { step /= 2; spacing = scale * step; }
+
+    const extent = Math.ceil(Math.max(width, height) / Math.max(spacing, 1)) + 2, reach = Math.max(width, height) * 2;
+    ctx.save();
+    ctx.strokeStyle = gridColor; ctx.lineWidth = 1; ctx.globalAlpha = 0.8; ctx.beginPath();
+    for (let i = -extent; i <= extent; i++) {
+      for (const angle of [2 * Math.PI / 3, Math.PI, 4 * Math.PI / 3]) {
+        const ux = Math.cos(angle), uy = Math.sin(angle), off = i * step * scale;
+        const px = origin.x + ux * off, py = origin.y - uy * off, vx = -uy, vy = -ux;
+        ctx.moveTo(px - vx * reach, py - vy * reach); ctx.lineTo(px + vx * reach, py + vy * reach);
+      }
+    }
+    ctx.stroke(); ctx.restore();
+  }
+
+  function drawAxes(origin, width, height, scale, colors) {
+    const reach = Math.max(width, height);
+    for (const ray of [
+      { angle: 0, color: colors.plus, alpha: 0.72, width: 2 },
+      { angle: Math.PI, color: colors.plus, alpha: 0.22, width: 1.5 },
+      { angle: 2 * Math.PI / 3, color: colors.omega, alpha: 0.72, width: 2 },
+      { angle: 5 * Math.PI / 3, color: colors.omega, alpha: 0.22, width: 1.5 },
+      { angle: 4 * Math.PI / 3, color: colors.iota, alpha: 0.72, width: 2 },
+      { angle: Math.PI / 3, color: colors.iota, alpha: 0.22, width: 1.5 }
+    ]) {
+      ctx.save();
+      ctx.strokeStyle = ray.color; ctx.globalAlpha = ray.alpha; ctx.lineWidth = ray.width;
+      ctx.beginPath(); ctx.moveTo(origin.x, origin.y);
+      ctx.lineTo(origin.x + Math.cos(ray.angle) * reach, origin.y - Math.sin(ray.angle) * reach);
+      ctx.stroke(); ctx.restore();
+    }
+
+    const maxSteps = Math.max(5, Math.ceil((reach / Math.max(scale, 1)) / 5) * 5);
+    ctx.save(); ctx.fillStyle = colors.guideDot;
+    for (const angle of [0, 2 * Math.PI / 3, 4 * Math.PI / 3]) {
+      const dx = Math.cos(angle), dy = -Math.sin(angle);
+      for (let m = -maxSteps; m <= maxSteps; m += 5) {
+        if (!m) continue;
+        const px = origin.x + dx * m * scale, py = origin.y + dy * m * scale;
+        if (px >= -12 && px <= width + 12 && py >= -12 && py <= height + 12) {
+          ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawGraph() {
+    const rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    const width = rect.width, height = rect.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const styles = getComputedStyle(document.documentElement);
+    const colors = {
+      muted: styles.getPropertyValue("--muted").trim(), border: styles.getPropertyValue("--border").trim(),
+      grid: styles.getPropertyValue("--grid").trim(), resultVector: styles.getPropertyValue("--result-vector").trim(),
+      plus: styles.getPropertyValue("--axis-plus").trim(), omega: styles.getPropertyValue("--axis-omega").trim(),
+      iota: styles.getPropertyValue("--axis-iota").trim(), guideDot: styles.getPropertyValue("--guide-dot").trim()
+    };
+    ctx.clearRect(0, 0, width, height);
+
+    const [left, right] = graphState.operands, op = graphState.op, resultPoint = pointOf(graphState.value);
+    const leftParts = left ? axisComponentsOf(left, colors) : [];
+    const rightParts = right ? axisComponentsOf(op === "-" ? right.neg() : right, colors) : [];
+    const singleParts = !left ? axisComponentsOf(graphState.value, colors) : [];
+
+    const samples = [{ x: 0, y: 0 }, resultPoint];
+    const chain = left ? [...leftParts, ...rightParts] : singleParts;
+    let cx = 0, cy = 0;
+    for (const part of chain) { cx += part.dx; cy += part.dy; samples.push({ x: cx, y: cy }); }
+    if (left && right) {
+      const a = pointOf(left), b = pointOf(right);
+      samples.push(a, b, { x: a.x + b.x, y: a.y + b.y });
+    }
+
+    const maxMag = Math.max(2, ...samples.map(p => Math.hypot(p.x, p.y)));
+    const scale = Math.max(8, Math.min(180, (Math.min(width, height) * 0.27 / maxMag) * zoom));
+    const origin = { x: width / 2 + panX, y: height / 2 + panY };
+    const toScreen = p => ({ x: origin.x + p.x * scale, y: origin.y - p.y * scale });
+    const originScreen = toScreen({ x: 0, y: 0 });
+
+    drawGrid(width, height, originScreen, scale, colors.grid);
+
+    ctx.save(); ctx.strokeStyle = colors.border; ctx.lineWidth = 1; ctx.globalAlpha = 0.7; ctx.beginPath();
+    ctx.moveTo(0, originScreen.y); ctx.lineTo(width, originScreen.y);
+    ctx.moveTo(originScreen.x, 0); ctx.lineTo(originScreen.x, height);
+    ctx.stroke(); ctx.restore();
+
+    drawAxes(originScreen, width, height, scale, colors);
+
+    const labels = [], partFont = "600 12px system-ui, sans-serif", resFont = "600 13px system-ui, sans-serif";
+    const addLabel = (text, from, to, color, font, fontSize, extraOffset) =>
+      labels.push({ text, from, to, color, font, fontSize, extraOffset });
+
+    if (left && right) {
+      if ((op === "+" || op === "-") && tipToTail && chain.length) {
+        let sx = 0, sy = 0;
+        chain.forEach((part, idx) => {
+          const a = toScreen({ x: sx, y: sy }); sx += part.dx; sy += part.dy;
+          const b = toScreen({ x: sx, y: sy });
+          drawArrow(ctx, a, b, part.color, 2.6);
+          addLabel(part.label, a, b, part.color, partFont, 12, (idx % 3) * 6);
+        });
+      } else {
+        leftParts.forEach((part, idx) => {
+          const end = toScreen({ x: part.dx, y: part.dy });
+          drawArrow(ctx, originScreen, end, part.color, 2.5);
+          addLabel(part.label, originScreen, end, part.color, partFont, 12, (idx % 3) * 6);
+        });
+        axisComponentsOf(right, colors).forEach((part, idx) => {
+          const end = toScreen({ x: part.dx, y: part.dy });
+          drawArrow(ctx, originScreen, end, part.color, 2.5);
+          addLabel(part.label, originScreen, end, part.color, partFont, 12, 8 + (idx % 3) * 6);
+        });
+      }
+      const resScreen = toScreen(resultPoint);
+      drawArrow(ctx, originScreen, resScreen, colors.resultVector, 3.4);
+      addLabel(graphState.value.toString(), originScreen, resScreen, colors.resultVector, resFont, 13, 6);
+    } else {
+      if (tipToTail && singleParts.length > 1) {
+        let sx = 0, sy = 0;
+        singleParts.forEach((part, idx) => {
+          const a = toScreen({ x: sx, y: sy }); sx += part.dx; sy += part.dy;
+          const b = toScreen({ x: sx, y: sy });
+          drawArrow(ctx, a, b, part.color, 2.8);
+          addLabel(part.label, a, b, part.color, partFont, 12, (idx % 3) * 6);
+        });
+      } else {
+        singleParts.forEach((part, idx) => {
+          const end = toScreen({ x: part.dx, y: part.dy });
+          drawArrow(ctx, originScreen, end, part.color, 2.6);
+          addLabel(part.label, originScreen, end, part.color, partFont, 12, (idx % 3) * 6);
+        });
+      }
+      const resScreen = toScreen(resultPoint);
+      if (!left) drawArrow(ctx, originScreen, resScreen, colors.resultVector, 3.5);
+      ctx.fillStyle = colors.resultVector;
+      ctx.beginPath(); ctx.arc(resScreen.x, resScreen.y, 4, 0, Math.PI * 2); ctx.fill();
+      addLabel(graphState.value.toString(), originScreen, resScreen, colors.resultVector, resFont, 13, 8);
+    }
+
+    placeLabelsWithoutOverlap(ctx, labels, width, height);
+    ctx.fillStyle = colors.muted; ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText("0", originScreen.x + 12, originScreen.y + 18);
+  }
+
+  function calculate() {
+    try {
+      const info = collectGraphInfo(parse(input.value));
+      graphState = info;
+      answer.textContent = info.value.toString();
+    } catch (error) {
+      graphState = { value: new Z(), operands: [], op: null };
+      answer.textContent = "Check the formula";
+    }
+    drawGraph();
+  }
+
+  document.querySelector("#calculate").addEventListener("click", calculate);
+  input.addEventListener("keydown", e => { if (e.key === "Enter") calculate(); });
+  tipToggle.addEventListener("change", e => { tipToTail = e.target.checked; calculate(); });
+
+  document.querySelectorAll("[data-insert]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const val = btn.dataset.insert, start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? input.value.length;
+      if (val === "clear") input.value = "";
+      else if (val === "⌫") input.setRangeText("", start !== end ? start : Math.max(0, start - 1), end, "end");
+      else {
+        input.setRangeText(val, start, end, "end");
+        input.setSelectionRange(start + val.length, start + val.length);
+      }
+      input.focus();
+      calculate();
+    });
+  });
+
+  document.querySelector("#zoom-in").addEventListener("click", () => { zoom = Math.min(zoom * 1.25, 12); drawGraph(); });
+  document.querySelector("#zoom-out").addEventListener("click", () => { zoom = Math.max(zoom / 1.25, 0.15); drawGraph(); });
+  document.querySelector("#zoom-fit").addEventListener("click", () => { zoom = 1; panX = 0; panY = 0; drawGraph(); });
+
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const oldZoom = zoom;
+    zoom = Math.max(0.15, Math.min(12, zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+    const ratio = zoom / oldZoom;
+    panX = mx - (mx - panX) * ratio; panY = my - (my - panY) * ratio;
+    drawGraph();
+  }, { passive: false });
+
+  let drag = null;
+  canvas.addEventListener("pointerdown", e => {
+    drag = { x: e.clientX, y: e.clientY, panX, panY };
+    canvas.classList.add("dragging"); canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!drag) return;
+    panX = drag.panX + e.clientX - drag.x; panY = drag.panY + e.clientY - drag.y;
+    drawGraph();
+  });
+  const stopDrag = () => { drag = null; canvas.classList.remove("dragging"); };
+  canvas.addEventListener("pointerup", stopDrag);
+  canvas.addEventListener("pointercancel", stopDrag);
+
+  window.addEventListener("resize", drawGraph);
+  calculate();
+</script>
+</body>
+</html>
